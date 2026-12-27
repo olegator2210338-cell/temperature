@@ -27,6 +27,7 @@ var (
 	ErrCount   = errors.New("некоректна кількість значень")
 	ErrSubject = errors.New("некоректна назва міста")
 	ErrRange   = errors.New("значення поза допустимим діапазоном")
+	ErrIndex   = errors.New("некоректний індекс вимірювання")
 )
 
 // Category — категорія температури. Порядок констант визначає порядок
@@ -145,6 +146,18 @@ func (s TemperatureSeries) Len() int { return len(s.values) }
 // Values повертає копію значень, тому зовнішній код не може змінити ряд.
 func (s TemperatureSeries) Values() []float64 {
 	return append([]float64(nil), s.values...)
+}
+
+// WithTemperature повертає новий незалежний ряд, у якому значення з індексом
+// index (від 0) замінено на value. Початковий ряд не змінюється.
+func (s TemperatureSeries) WithTemperature(index int, value float64) (TemperatureSeries, error) {
+	if index < 0 || index >= len(s.values) {
+		return TemperatureSeries{}, fmt.Errorf("%w: %d (кількість значень: %d)",
+			ErrIndex, index, len(s.values))
+	}
+	values := s.Values()
+	values[index] = value
+	return NewTemperatureSeries(s.city, values)
 }
 
 // Stats — підсумкові показники ряду.

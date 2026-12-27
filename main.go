@@ -161,6 +161,17 @@ func runAnalyze(args []string, stdout, stderr io.Writer, src source) int {
 		return exitData
 	}
 
+	newseries, err := series.WithTemperature(1, 30)
+	if err != nil {
+		fmt.Fprintf(stderr, "Надрукуйте новий series: помилка даних: %v\n", err)
+		return exitData
+	}
+
+	fmt.Fprintf(stdout, "Змінений спискок температур для міста %s:\n", newseries.City())
+	for i, v := range newseries.Values() {
+		fmt.Fprintf(stdout, "  доба %3d: %s\n", i+1, fmt.Sprintf("%6.1f %s", v, analyzer.Unit))
+	}
+
 	useColor := !*noColor && os.Getenv("NO_COLOR") == "" && isTerminal(stdout)
 	if err := console.Render(stdout, series.Analyze(), useColor); err != nil {
 		fmt.Fprintf(stderr, "помилка виведення: %v\n", err)
