@@ -1,4 +1,4 @@
-module https.github.com
+module github.com/olegator2210338-cell/temperature/console
 
 go 1.27.1
 

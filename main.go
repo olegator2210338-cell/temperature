@@ -1,213 +1,180 @@
+// Команда temp-analyzer — CLI-аналізатор середніх добових температур повітря.
+//
+// main.go відповідає за вибір підкоманди, читання прапорців, виклик
+// предметного пакета analyzer, виведення результату та код завершення.
 package main
 
 import (
+	"errors"
+	"flag"
 	"fmt"
-	"math"
-	"sort"
-	"strconv"
-	"strings"
+	"io"
+	"os"
 
 	"github.com/compilyator/VNTU_GoLang/labs/Lab2Data/temperature"
+	"github.com/olegator2210338-cell/temperature/console/analyzer"
+	"github.com/olegator2210338-cell/temperature/console/console"
 )
 
 const (
-	minAllowed = -30.0
-	maxAllowed = 45.0
-	unit       = "°C"
+	programName = "temp-analyzer"
+	version     = "0.3.0"
+	variantName = "Аналізатор середньої добової температури повітря (пакет temperature, °C)"
 
-	colorBlue = "\033[34m"
-	colorRed  = "\033[31m"
-	colorOff  = "\033[0m"
+	exitOK    = 0
+	exitData  = 1 // помилка генератора або аналізу даних
+	exitUsage = 2 // помилка виклику або аргументів
 )
 
+const helpText = programName + " — " + variantName + `
+
+Використання:
+  ` + programName + ` analyze --count N --subject "Місто" [--seed S] [--no-color]
+  ` + programName + ` help
+  ` + programName + ` version
+
+Підкоманди:
+  analyze   згенерувати значення й виконати аналіз
+  help      показати цю довідку
+  version   показати версію
+
+Приклади:
+  go run . -- analyze --count 20 --subject "Вінниця"
+  go run . -- analyze --count 20 --subject "Вінниця" --seed 42
+  go run . -- analyze --count 10 --subject=-Тест     (значення, що починається з "-")
+
+Коди завершення: 0 — успіх, 1 — помилка даних, 2 — помилка аргументів.
+`
+
+const analyzeHelpText = `Використання: ` + programName + ` analyze --count N --subject "Місто" [--seed S] [--no-color]
+
+Параметри:
+  --count N       кількість діб, ціле від 5 до 100 (обов'язковий)
+  --subject TEXT  назва міста, 1..100 символів (обов'язковий)
+  --seed S        ціле число для відтворюваної генерації (необов'язковий)
+  --no-color      вимкнути кольори (за потреби вимикаються автоматично)
+`
+
+// source — джерело даних. Інтерфейс дає змогу підставити тестову реалізацію.
+type source interface {
+	Generate(count int, city string) ([]float64, error)
+	GenerateWithSeed(count int, city string, seed int64) ([]float64, error)
+}
+
+// tempSource передає виклики пакету temperature.
+type tempSource struct{}
+
+func (tempSource) Generate(count int, city string) ([]float64, error) {
+	return temperature.Generate(count, city)
+}
+
+func (tempSource) GenerateWithSeed(count int, city string, seed int64) ([]float64, error) {
+	return temperature.GenerateWithSeed(count, city, seed)
+}
+
 func main() {
-	// Читання кількості діб.
-	// Scanf("%c") читає по одному символу до кінця рядка.
-	var count int
-	for {
-		fmt.Print("Кількість діб count (5..100): ")
-		line := ""
-		var ch rune
-		for ch != '\n' {
-			if _, err := fmt.Scanf("%c", &ch); err != nil {
-				fmt.Println("\nПомилка читання:", err)
-				return
-			}
-			line += string(ch)
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, tempSource{}))
+}
+
+// run виконує програму й повертає код завершення. Аргументи не передаються
+// оболонці: вони лише розбираються пакетом flag.
+func run(args []string, stdout, stderr io.Writer, src source) int {
+	// `go run . -- analyze ...` передає програмі літеральний "--": пропускаємо його.
+	if len(args) > 0 && args[0] == "--" {
+		args = args[1:]
+	}
+	if len(args) == 0 {
+		fmt.Fprint(stderr, helpText)
+		return exitUsage
+	}
+	switch args[0] {
+	case "help", "-h", "--help":
+		fmt.Fprint(stdout, helpText)
+		return exitOK
+	case "version", "--version":
+		fmt.Fprintf(stdout, "%s %s\n", programName, version)
+		return exitOK
+	case "analyze":
+		return runAnalyze(args[1:], stdout, stderr, src)
+	default:
+		fmt.Fprintf(stderr, "помилка: невідома підкоманда %q\nДовідка: %s help\n", args[0], programName)
+		return exitUsage
+	}
+}
+
+// usageError друкує помилку виклику у stderr та повертає код 2.
+func usageError(stderr io.Writer, err error) int {
+	fmt.Fprintf(stderr, "помилка: %v\nДовідка: %s analyze -h\n", err, programName)
+	return exitUsage
+}
+
+func runAnalyze(args []string, stdout, stderr io.Writer, src source) int {
+	fs := flag.NewFlagSet("analyze", flag.ContinueOnError)
+	fs.SetOutput(io.Discard) // діагностику друкуємо самі
+	count := fs.Int("count", 0, "кількість діб")
+	subject := fs.String("subject", "", "назва міста")
+	seed := fs.Int64("seed", 0, "seed генератора")
+	noColor := fs.Bool("no-color", false, "вимкнути кольори")
+
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, analyzeHelpText)
+			return exitOK
 		}
-		n, err := strconv.Atoi(strings.TrimSpace(line))
-		if err != nil || n < 5 || n > 100 {
-			fmt.Println("Помилка: введіть ціле число від 5 до 100.")
-			continue
-		}
-		count = n
-		break
+		return usageError(stderr, err)
+	}
+	if fs.NArg() > 0 {
+		return usageError(stderr, fmt.Errorf("зайві аргументи: %q", fs.Args()))
 	}
 
-	// Читання міста (назва може складатися з кількох слів)
-	var city string
-	for city == "" {
-		fmt.Print("Місто city (наприклад, Вінниця): ")
-		line := ""
-		var ch rune
-		for ch != '\n' {
-			if _, err := fmt.Scanf("%c", &ch); err != nil {
-				fmt.Println("\nПомилка читання:", err)
-				return
-			}
-			line += string(ch)
-		}
-		city = strings.TrimSpace(line)
-		if city == "" {
-			fmt.Println("Помилка: порожній рядок заборонено.")
+	given := make(map[string]bool)
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	for _, name := range []string{"count", "subject"} {
+		if !given[name] {
+			return usageError(stderr, fmt.Errorf("відсутній обов'язковий параметр --%s", name))
 		}
 	}
 
-	lowrange := 0
-	uprange := 0
-	fmt.Print("Введіть межу (Наприклад -25; 5): ")
-	fmt.Scanf("%d; %d", &lowrange, &uprange)
-	if lowrange >= uprange {
-		fmt.Println("Помилка: нижня межа повинна бути меншою за верхню.")
-		return
+	// Перевірка аргументів до виклику генератора.
+	if err := analyzer.ValidateCount(*count); err != nil {
+		return usageError(stderr, err)
 	}
-
-	values, err := temperature.Generate(count, city)
+	city, err := analyzer.NormalizeSubject(*subject)
 	if err != nil {
-		fmt.Println("Помилка генератора:", err)
-		return
-	}
-	if len(values) == 0 {
-		fmt.Println("Генератор повернув порожній зріз.")
-		return
+		return usageError(stderr, err)
 	}
 
-	// Перевірка діапазону
-	for i, v := range values {
-		if math.IsNaN(v) || v < minAllowed || v > maxAllowed {
-			fmt.Printf("Помилка даних: значення #%d = %.1f поза діапазоном [%.1f; %.1f]\n",
-				i+1, v, minAllowed, maxAllowed)
-			return
-		}
-	}
-
-	for d := range values {
-		if d < lowrange || d > uprange {
-			fmt.Printf("Помилка: значення %.1f поза межами [%d; %d]\n", d, lowrange, uprange)
-			return
-		}
-	}
-
-	// Вивід значень, підрахунок суми, мінімуму, максимуму та категорій.
-	// Категорії: 0 - мороз, 1 - прохолодно, 2 - комфортно, 3 - спекотно.
-	var counts [4]int
-	sum := 0.0
-	minT, maxT := values[0], values[0]
-
-	fmt.Printf("\nСередня температура доби, %s, місто %s (%d діб):\n", unit, city, len(values))
-	for i, v := range values {
-		sum += v
-		if v < minT {
-			minT = v
-		}
-		if v > maxT {
-			maxT = v
-		}
-
-		color, off := "", ""
-		switch {
-		case v < 0:
-			counts[0]++
-			color, off = colorBlue, colorOff
-		case v < 15:
-			counts[1]++
-		case v <= 25:
-			counts[2]++
-		default:
-			counts[3]++
-			color, off = colorRed, colorOff
-		}
-		fmt.Printf("  доба %3d: %s%6.1f %s%s\n", i+1, color, v, unit, off)
-	}
-	avg := sum / float64(len(values))
-
-	// Колір для найнижчої та найвищої температури
-	minColor, minOff := "", ""
-	if minT < 0 {
-		minColor, minOff = colorBlue, colorOff
-	} else if minT > 25 {
-		minColor, minOff = colorRed, colorOff
-	}
-	maxColor, maxOff := "", ""
-	if maxT < 0 {
-		maxColor, maxOff = colorBlue, colorOff
-	} else if maxT > 25 {
-		maxColor, maxOff = colorRed, colorOff
-	}
-
-	fmt.Println("\nПідсумки:")
-	fmt.Printf("  Кількість діб:  %d\n", len(values))
-	fmt.Printf("  Сума температур (проміжний результат): %.1f %s\n", sum, unit)
-	fmt.Printf("  Найхолодніше:   %s%.1f %s%s\n", minColor, minT, unit, minOff)
-	fmt.Printf("  Найтепліше:     %s%.1f %s%s\n", maxColor, maxT, unit, maxOff)
-	fmt.Printf("  Середнє:        %.2f %s\n", avg, unit)
-
-	// Таблиця категорій
-	names := [4]string{"мороз", "прохолодно", "комфортно", "спекотно"}
-	ranges := [4]string{"нижче 0", "0 – 14,9", "15 – 25", "понад 25"}
-	fmt.Println("\nКатегорії:")
-	fmt.Printf("  %-12s | %-10s | %s\n", "Категорія", "Діапазон", "Кількість")
-	fmt.Println("  -------------+------------+----------")
-	for c := 0; c < 4; c++ {
-		fmt.Printf("  %-12s | %-10s | %d\n", names[c], ranges[c], counts[c])
-	}
-
-	// Повтори вкладеними циклами
-	rn := make(map[float64]int)
-	for i := 0; i < len(values); i++ {
-		cnt := 0
-		for j := 0; j < len(values); j++ {
-			if values[j] == values[i] {
-				cnt++
-			}
-		}
-		if cnt > 1 {
-			rn[values[i]] = cnt
-		}
-	}
-
-	// Повтори через map
-	all := make(map[float64]int)
-	for _, v := range values {
-		all[v]++
-	}
-	rm := make(map[float64]int)
-	for v, c := range all {
-		if c > 1 {
-			rm[v] = c
-		}
-	}
-
-	fmt.Println("\nПовторювані значення:")
-	if len(rn) == 0 {
-		fmt.Println("  повторів немає")
+	var values []float64
+	if given["seed"] {
+		values, err = src.GenerateWithSeed(*count, city, *seed)
 	} else {
-		keys := make([]float64, 0, len(rn))
-		for k := range rn {
-			keys = append(keys, k)
-		}
-		sort.Float64s(keys)
-		for _, k := range keys {
-			fmt.Printf("  %.1f %s — %d раз(и)\n", k, unit, rn[k])
-		}
+		values, err = src.Generate(*count, city)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "помилка генератора: %v\n", err)
+		return exitData
 	}
 
-	// Порівняння результатів двох методів
-	equal := len(rn) == len(rm)
-	for k, v := range rn {
-		if rm[k] != v {
-			equal = false
-		}
+	series, err := analyzer.NewTemperatureSeries(city, values)
+	if err != nil {
+		fmt.Fprintf(stderr, "помилка даних: %v\n", err)
+		return exitData
 	}
-	fmt.Println("Обидва методи підрахунку повторів дають однаковий результат:", equal)
+
+	useColor := !*noColor && os.Getenv("NO_COLOR") == "" && isTerminal(stdout)
+	if err := console.Render(stdout, series.Analyze(), useColor); err != nil {
+		fmt.Fprintf(stderr, "помилка виведення: %v\n", err)
+		return exitData
+	}
+	return exitOK
+}
+
+// isTerminal повідомляє, чи w є терміналом (а не файлом або конвеєром).
+func isTerminal(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
