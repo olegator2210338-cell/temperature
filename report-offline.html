@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Температурний журнал: Вінниця</title>
+<style>
+:root { color-scheme: light; --ink: #17212b; --muted: #4c5a68; --line: #c9d2da; --bg: #fff;
+  --l0: #2b5c9a; --l1: #3f8580; --l2: #b8861b; --l3: #b3432f; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 52rem; padding: 1.5rem 1rem 3rem; background: var(--bg);
+  color: var(--ink); font: 1rem/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+h1, h2 { line-height: 1.2; overflow-wrap: anywhere; }
+h1 { font: 600 2rem/1.2 Georgia, "Times New Roman", serif; margin: 0 0 .5rem; }
+h2 { font-size: 1.2rem; margin: 2rem 0 .75rem; }
+p, dd { overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+.stripes { display: flex; height: 3.5rem; margin: 1.25rem 0; }
+.stripes span { flex: 1; }
+.l0 { background: var(--l0); } .l1 { background: var(--l1); }
+.l2 { background: var(--l2); } .l3 { background: var(--l3); }
+.key { display: inline-block; width: .8em; height: .8em; margin-right: .5em; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0; }
+dt { color: var(--muted); } dd { margin: 0; }
+.stats { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1rem; }
+.stats div { border-top: 3px solid var(--ink); padding-top: .4rem; }
+.stats dd { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid var(--line); }
+th { border-bottom: 2px solid var(--ink); }
+@media (max-width: 30rem) { dl { grid-template-columns: 1fr; } dl:not(.stats) dd { margin-bottom: .5rem; }
+  h1 { font-size: 1.6rem; } th, td { padding: .35rem .25rem; } }
+@media print { .stripes, .key { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+</style>
+</head>
+<body>
+<header>
+<h1>Температурний журнал: Вінниця</h1>
+<p class="muted">Варіант (номер: не вказано): Аналізатор середньої добової температури повітря (пакет temperature, °C)</p>
+<div class="stripes" aria-hidden="true"><span class="l3"></span><span class="l0"></span><span class="l1"></span><span class="l3"></span><span class="l3"></span><span class="l2"></span><span class="l0"></span><span class="l0"></span><span class="l0"></span><span class="l1"></span><span class="l3"></span><span class="l2"></span><span class="l0"></span><span class="l3"></span><span class="l0"></span><span class="l3"></span><span class="l0"></span><span class="l2"></span><span class="l1"></span><span class="l0"></span></div>
+<p class="muted">Кожна смужка відповідає одній добі, колір показує категорію. Точні значення наведено в таблиці нижче.</p>
+</header>
+<main>
+<h2>Підсумки</h2>
+<dl class="stats">
+<div><dt>Кількість діб</dt><dd>20</dd></div>
+<div><dt>Сума температур</dt><dd>139.2 °C</dd></div>
+<div><dt>Мінімум</dt><dd>-28.1 °C</dd></div>
+<div><dt>Максимум</dt><dd>41.5 °C</dd></div>
+<div><dt>Середнє</dt><dd>6.96 °C</dd></div>
+</dl>
+<p>Мінімум і максимум — найхолодніша та найтепліша доби. Середнє — сума, поділена на кількість діб.
+Для відображення значення, суму, мінімум і максимум округлено до 0,1, середнє — до 0,01.
+Обчислення виконуються з неокругленими числами.</p>
+
+<h2>Категорії</h2>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Категорія</th><th scope="col">Діапазон, °C</th><th scope="col">Кількість діб</th></tr></thead>
+<tbody>
+<tr><td><span class="key l0" aria-hidden="true"></span>мороз</td><td>нижче 0</td><td>8</td></tr>
+<tr><td><span class="key l1" aria-hidden="true"></span>прохолодно</td><td>0 – 14,9</td><td>3</td></tr>
+<tr><td><span class="key l2" aria-hidden="true"></span>комфортно</td><td>15 – 25</td><td>3</td></tr>
+<tr><td><span class="key l3" aria-hidden="true"></span>спекотно</td><td>понад 25</td><td>6</td></tr>
+</tbody></table></div>
+
+<h2>Повторювані значення</h2>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Температура, °C</th><th scope="col">Разів</th></tr></thead>
+<tbody>
+<tr><td>21.4</td><td>2</td></tr>
+</tbody></table></div>
+
+<h2>Усі значення</h2>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Доба</th><th scope="col">Середня температура, °C</th><th scope="col">Категорія</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>29.6</td><td><span class="key l3" aria-hidden="true"></span>спекотно</td></tr>
+<tr><td>2</td><td>-14.7</td><td><span class="key l0" aria-hidden="true"></span>мороз</td></tr>
+<tr><td>3</td><td>8.2</td><td><span class="key l1" aria-hidden="true"></span>прохолодно</td></tr>
+<tr><td>4</td><td>34.6</td><td><span class="key l3" aria-hidden="true"></span>спекотно</td></tr>
+<tr><td>5</td><td>29.9</td><td><span class="key l3" aria-hidden="true"></span>спекотно</td></tr>
+<tr><td>6</td><td>17.4</td><td><span class="key l2" aria-hidden="true"></span>комфортно</td></tr>
+<tr><td>7</td><td>-20.0</td><td><span class="key l0" aria-hidden="true"></span>мороз</td></tr>
+<tr><td>8</td><td>-25.5</td><td><span class="key l0" aria-hidden="true"></span>мороз</td></tr>
+<tr><td>9</td><td>-27.5</td><td><span class="key l0" aria-hidden="true"></span>мороз</td></tr>
+<tr><td>10</td><td>10.9</td><td><span class="key l1" aria-hidden="true"></span>прохолодно</td></tr>
+<tr><td>11</td><td>41.5</td><td><span class="key l3" aria-hidden="true"></span>спекотно</td></tr>
+<tr><td>12</td><td>21.4</td><td><span class="key l2" aria-hidden="true"></span>комфортно</td></tr>
+<tr><td>13</td><td>-18.6</td><td><span class="key l0" aria-hidden="true"></span>мороз</td></tr>
+<tr><td>14</td><td>37.7</td><td><span class="key l3" aria-hidden="true"></span>спекотно</td></tr>
+<tr><td>15</td><td>-28.1</td><td><span class="key l0" aria-hidden="true"></span>мороз</td></tr>
+<tr><td>16</td><td>40.7</td><td><span class="key l3" aria-hidden="true"></span>спекотно</td></tr>
+<tr><td>17</td><td>-8.5</td><td><span class="key l0" aria-hidden="true"></span>мороз</td></tr>
+<tr><td>18</td><td>21.4</td><td><span class="key l2" aria-hidden="true"></span>комфортно</td></tr>
+<tr><td>19</td><td>12.2</td><td><span class="key l1" aria-hidden="true"></span>прохолодно</td></tr>
+<tr><td>20</td><td>-23.4</td><td><span class="key l0" aria-hidden="true"></span>мороз</td></tr>
+</tbody></table></div>
+
+<h2>Походження даних</h2>
+<dl>
+<dt>Місто</dt><dd>Вінниця</dd>
+<dt>Походження набору</dt><dd>generator</dd>
+<dt>Seed</dt><dd>42</dd>
+<dt>Режим запуску</dt><dd>offline</dd>
+<dt>Дані отримано</dt><dd>2026-12-28T14:19:41Z</dd>
+<dt>Звіт створено</dt><dd>2026-12-28T14:19:41Z</dd>
+</dl>
+</main>
+</body>
+</html>

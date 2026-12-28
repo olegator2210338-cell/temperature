@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Температурний журнал: {{.City}}</title>
+<style>
+:root { color-scheme: light; --ink: #17212b; --muted: #4c5a68; --line: #c9d2da; --bg: #fff;
+  --l0: #2b5c9a; --l1: #3f8580; --l2: #b8861b; --l3: #b3432f; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 52rem; padding: 1.5rem 1rem 3rem; background: var(--bg);
+  color: var(--ink); font: 1rem/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+h1, h2 { line-height: 1.2; overflow-wrap: anywhere; }
+h1 { font: 600 2rem/1.2 Georgia, "Times New Roman", serif; margin: 0 0 .5rem; }
+h2 { font-size: 1.2rem; margin: 2rem 0 .75rem; }
+p, dd { overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+.stripes { display: flex; height: 3.5rem; margin: 1.25rem 0; }
+.stripes span { flex: 1; }
+.l0 { background: var(--l0); } .l1 { background: var(--l1); }
+.l2 { background: var(--l2); } .l3 { background: var(--l3); }
+.key { display: inline-block; width: .8em; height: .8em; margin-right: .5em; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0; }
+dt { color: var(--muted); } dd { margin: 0; }
+.stats { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1rem; }
+.stats div { border-top: 3px solid var(--ink); padding-top: .4rem; }
+.stats dd { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid var(--line); }
+th { border-bottom: 2px solid var(--ink); }
+@media (max-width: 30rem) { dl { grid-template-columns: 1fr; } dl:not(.stats) dd { margin-bottom: .5rem; }
+  h1 { font-size: 1.6rem; } th, td { padding: .35rem .25rem; } }
+@media print { .stripes, .key { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+</style>
+</head>
+<body>
+<header>
+<h1>Температурний журнал: {{.City}}</h1>
+<p class="muted">Варіант (номер: {{.VariantNumber}}): {{.VariantName}}</p>
+<div class="stripes" aria-hidden="true">{{range .Values}}<span class="l{{.Level}}"></span>{{end}}</div>
+<p class="muted">Кожна смужка відповідає одній добі, колір показує категорію. Точні значення наведено в таблиці нижче.</p>
+</header>
+<main>
+<h2>Підсумки</h2>
+<dl class="stats">
+<div><dt>Кількість діб</dt><dd>{{.Count}}</dd></div>
+<div><dt>Сума температур</dt><dd>{{.Sum}} {{.Unit}}</dd></div>
+<div><dt>Мінімум</dt><dd>{{.Min}} {{.Unit}}</dd></div>
+<div><dt>Максимум</dt><dd>{{.Max}} {{.Unit}}</dd></div>
+<div><dt>Середнє</dt><dd>{{.Avg}} {{.Unit}}</dd></div>
+</dl>
+<p>Мінімум і максимум — найхолодніша та найтепліша доби. Середнє — сума, поділена на кількість діб.
+Для відображення значення, суму, мінімум і максимум округлено до 0,1, середнє — до 0,01.
+Обчислення виконуються з неокругленими числами.</p>
+
+<h2>Категорії</h2>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Категорія</th><th scope="col">Діапазон, {{.Unit}}</th><th scope="col">Кількість діб</th></tr></thead>
+<tbody>{{range .Categories}}
+<tr><td><span class="key l{{.Level}}" aria-hidden="true"></span>{{.Name}}</td><td>{{.Range}}</td><td>{{.Count}}</td></tr>{{end}}
+</tbody></table></div>
+
+<h2>Повторювані значення</h2>
+{{if .Repeats}}<div class="scroll"><table>
+<thead><tr><th scope="col">Температура, {{.Unit}}</th><th scope="col">Разів</th></tr></thead>
+<tbody>{{range .Repeats}}
+<tr><td>{{.Value}}</td><td>{{.Count}}</td></tr>{{end}}
+</tbody></table></div>{{else}}<p>Повторів немає.</p>{{end}}
+
+<h2>Усі значення</h2>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Доба</th><th scope="col">Середня температура, {{.Unit}}</th><th scope="col">Категорія</th></tr></thead>
+<tbody>{{range .Values}}
+<tr><td>{{.Day}}</td><td>{{.Text}}</td><td><span class="key l{{.Level}}" aria-hidden="true"></span>{{.Category}}</td></tr>{{end}}
+</tbody></table></div>
+
+<h2>Походження даних</h2>
+<dl>
+<dt>Місто</dt><dd>{{.City}}</dd>
+<dt>Походження набору</dt><dd>{{.Origin}}</dd>
+<dt>Seed</dt><dd>{{.Seed}}</dd>
+<dt>Режим запуску</dt><dd>{{.Mode}}</dd>
+<dt>Дані отримано</dt><dd>{{.AcquiredAt}}</dd>
+<dt>Звіт створено</dt><dd>{{.CreatedAt}}</dd>
+</dl>
+</main>
+</body>
+</html>

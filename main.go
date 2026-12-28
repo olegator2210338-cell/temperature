@@ -5,55 +5,78 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"github.com/compilyator/VNTU_GoLang/labs/Lab2Data/temperature"
 	"github.com/olegator2210338-cell/temperature/console/analyzer"
 	"github.com/olegator2210338-cell/temperature/console/console"
+	"github.com/olegator2210338-cell/temperature/console/dataset"
+	"github.com/olegator2210338-cell/temperature/console/files"
+	"github.com/olegator2210338-cell/temperature/console/report"
 )
 
 const (
 	programName = "temp-analyzer"
-	version     = "0.3.0"
+	version     = "0.4.0"
 	variantName = "Аналізатор середньої добової температури повітря (пакет temperature, °C)"
+	// Впишіть сюди номер свого варіанта: він потрапляє в HTML-звіт.
+	variantNumber = "не вказано"
+
+	defaultInput = "dataset.json"
 
 	exitOK    = 0
 	exitData  = 1 // помилка генератора або аналізу даних
 	exitUsage = 2 // помилка виклику або аргументів
 )
 
+const usageLines = `  ` + programName + ` analyze [--mode online] --count N --subject "Місто" [--seed S] [--save PATH] [--report PATH] [--no-color]
+  ` + programName + ` analyze --mode offline [--input PATH] [--report PATH] [--no-color]
+`
+
 const helpText = programName + " — " + variantName + `
 
 Використання:
-  ` + programName + ` analyze --count N --subject "Місто" [--seed S] [--no-color]
-  ` + programName + ` help
+` + usageLines + `  ` + programName + ` help
   ` + programName + ` version
 
 Підкоманди:
-  analyze   згенерувати значення й виконати аналіз
+  analyze   отримати набір (генератор або JSON-файл) і виконати аналіз
   help      показати цю довідку
   version   показати версію
 
 Приклади:
-  go run . -- analyze --count 20 --subject "Вінниця"
-  go run . -- analyze --count 20 --subject "Вінниця" --seed 42
+  go run . -- analyze --count 20 --subject "Вінниця" --seed 42 --save dataset.json
+  go run . -- analyze --mode offline --report report-offline.html
   go run . -- analyze --count 10 --subject=-Тест     (значення, що починається з "-")
 
-Коди завершення: 0 — успіх, 1 — помилка даних, 2 — помилка аргументів.
+Наявні файли не перезаписуються.
+Коди завершення: 0 — успіх, 1 — помилка генератора, даних, читання чи запису,
+2 — помилка аргументів.
 `
 
-const analyzeHelpText = `Використання: ` + programName + ` analyze --count N --subject "Місто" [--seed S] [--no-color]
-
+const analyzeHelpText = `Використання:
+` + usageLines + `
 Параметри:
-  --count N       кількість діб, ціле від 5 до 100 (обов'язковий)
-  --subject TEXT  назва міста, 1..100 символів (обов'язковий)
-  --seed S        ціле число для відтворюваної генерації (необов'язковий)
+  --mode MODE     online (типово) або offline
+  --count N       лише online, обов'язковий: кількість діб від 5 до 100
+  --subject TEXT  лише online, обов'язковий: назва міста, 1..100 символів
+  --seed S        лише online: ціле число для відтворюваної генерації
+  --save PATH     лише online: зберегти набір у новий JSON-файл
+  --input PATH    лише offline: вхідний JSON (типово ` + defaultInput + ` у поточному каталозі)
+  --report PATH   створити новий HTML-звіт (обидва режими)
   --no-color      вимкнути кольори (за потреби вимикаються автоматично)
+
+Наявні файли не перезаписуються, відсутні каталоги не створюються.
 `
+
+// now — годинник; тести підставляють фіксований час.
+var now = time.Now
 
 // source — джерело даних. Інтерфейс дає змогу підставити тестову реалізацію.
 type source interface {
@@ -108,58 +131,174 @@ func usageError(stderr io.Writer, err error) int {
 	return exitUsage
 }
 
-func runAnalyze(args []string, stdout, stderr io.Writer, src source) int {
+// options — перевірені параметри підкоманди analyze.
+type options struct {
+	mode, subject, save, input, report string
+	count                              int
+	seed                               *int64
+	noColor                            bool
+}
+
+// parseOptions розбирає прапорці та перевіряє їх сумісність.
+func parseOptions(args []string) (options, error) {
+	var o options
 	fs := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	fs.SetOutput(io.Discard) // діагностику друкуємо самі
-	count := fs.Int("count", 0, "кількість діб")
-	subject := fs.String("subject", "", "назва міста")
+	fs.StringVar(&o.mode, "mode", "online", "режим")
+	fs.IntVar(&o.count, "count", 0, "кількість діб")
+	fs.StringVar(&o.subject, "subject", "", "назва міста")
 	seed := fs.Int64("seed", 0, "seed генератора")
-	noColor := fs.Bool("no-color", false, "вимкнути кольори")
+	fs.StringVar(&o.save, "save", "", "новий JSON-файл")
+	fs.StringVar(&o.input, "input", defaultInput, "вхідний JSON-файл")
+	fs.StringVar(&o.report, "report", "", "новий HTML-звіт")
+	fs.BoolVar(&o.noColor, "no-color", false, "вимкнути кольори")
 
 	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprint(stdout, analyzeHelpText)
-			return exitOK
-		}
-		return usageError(stderr, err)
+		return o, err
 	}
 	if fs.NArg() > 0 {
-		return usageError(stderr, fmt.Errorf("зайві аргументи: %q", fs.Args()))
+		return o, fmt.Errorf("зайві аргументи: %q", fs.Args())
 	}
 
+	// Важливий сам факт передавання прапорця, а не його значення.
 	given := make(map[string]bool)
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
-	for _, name := range []string{"count", "subject"} {
-		if !given[name] {
-			return usageError(stderr, fmt.Errorf("відсутній обов'язковий параметр --%s", name))
+
+	var forbidden, required []string
+	switch o.mode {
+	case "online":
+		forbidden, required = []string{"input"}, []string{"count", "subject"}
+	case "offline":
+		forbidden = []string{"count", "subject", "seed", "save"}
+	default:
+		return o, fmt.Errorf("невідомий режим %q (online або offline)", o.mode)
+	}
+	for _, name := range forbidden {
+		if given[name] {
+			return o, fmt.Errorf("параметр --%s несумісний з режимом %s", name, o.mode)
 		}
 	}
-
-	// Перевірка аргументів до виклику генератора.
-	if err := analyzer.ValidateCount(*count); err != nil {
-		return usageError(stderr, err)
+	for _, name := range required {
+		if !given[name] {
+			return o, fmt.Errorf("відсутній обов'язковий параметр --%s", name)
+		}
 	}
-	city, err := analyzer.NormalizeSubject(*subject)
-	if err != nil {
-		return usageError(stderr, err)
+	for name, path := range map[string]string{"save": o.save, "input": o.input, "report": o.report} {
+		if given[name] && path == "" {
+			return o, fmt.Errorf("порожній шлях у --%s", name)
+		}
 	}
-
-	var values []float64
+	if o.save != "" && o.report != "" && files.SamePath(o.save, o.report) {
+		return o, errors.New("--save і --report вказують на той самий файл")
+	}
 	if given["seed"] {
-		values, err = src.GenerateWithSeed(*count, city, *seed)
+		o.seed = seed
+	}
+	if o.mode == "online" {
+		if err := analyzer.ValidateCount(o.count); err != nil {
+			return o, err
+		}
+		city, err := analyzer.NormalizeSubject(o.subject)
+		if err != nil {
+			return o, err
+		}
+		o.subject = city
+	}
+	return o, nil
+}
+
+// generate отримує новий набір від генератора (режим online).
+func generate(o options, src source) (dataset.Dataset, error) {
+	var values []float64
+	var err error
+	if o.seed != nil {
+		values, err = src.GenerateWithSeed(o.count, o.subject, *o.seed)
 	} else {
-		values, err = src.Generate(*count, city)
+		values, err = src.Generate(o.count, o.subject)
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "помилка генератора: %v\n", err)
-		return exitData
+		return dataset.Dataset{}, fmt.Errorf("помилка генератора: %w", err)
+	}
+	series, err := analyzer.NewTemperatureSeries(o.subject, values)
+	if err != nil {
+		return dataset.Dataset{}, fmt.Errorf("помилка даних: %w", err)
+	}
+	return dataset.Dataset{Series: series, Origin: dataset.OriginGenerator, AcquiredAt: now(), Seed: o.seed}, nil
+}
+
+// load читає набір із файла (режим offline). Генератор не викликається.
+func load(path string) (dataset.Dataset, error) {
+	data, err := files.ReadLimited(path, dataset.MaxBytes)
+	if err != nil {
+		return dataset.Dataset{}, fmt.Errorf("помилка читання: %w", err)
+	}
+	d, err := dataset.Decode(data)
+	if err != nil {
+		return dataset.Dataset{}, fmt.Errorf("помилка даних у %q: %w", path, err)
+	}
+	return d, nil
+}
+
+// export спершу готує обидва документи в пам'яті, а потім записує: JSON першим.
+func export(o options, d dataset.Dataset, result analyzer.Report) error {
+	var jsonData []byte
+	var html bytes.Buffer
+	var err error
+	if o.save != "" {
+		if jsonData, err = dataset.Encode(d); err != nil {
+			return err
+		}
+	}
+	if o.report != "" {
+		err = report.Render(&html, result, report.Meta{
+			VariantNumber: variantNumber, VariantName: variantName,
+			Origin: d.Origin, Mode: o.mode, Seed: d.Seed,
+			AcquiredAt: d.AcquiredAt, CreatedAt: now(),
+		})
+		if err != nil {
+			return fmt.Errorf("помилка звіту: %w", err)
+		}
+	}
+	if o.save != "" {
+		if err := files.CreateNew(o.save, jsonData); err != nil {
+			return fmt.Errorf("помилка запису JSON: %w", err)
+		}
+	}
+	if o.report != "" {
+		if err := files.CreateNew(o.report, html.Bytes()); err != nil {
+			err = fmt.Errorf("помилка запису HTML: %w", err)
+			if o.save != "" {
+				err = fmt.Errorf("%w (JSON уже створено: %q)", err, o.save)
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+func runAnalyze(args []string, stdout, stderr io.Writer, src source) int {
+	o, err := parseOptions(args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprint(stdout, analyzeHelpText)
+		return exitOK
+	}
+	if err != nil {
+		return usageError(stderr, err)
 	}
 
-	series, err := analyzer.NewTemperatureSeries(city, values)
+	// Режими відрізняються лише джерелом; далі шлях спільний.
+	var d dataset.Dataset
+	if o.mode == "offline" {
+		d, err = load(o.input)
+	} else {
+		d, err = generate(o, src)
+	}
 	if err != nil {
-		fmt.Fprintf(stderr, "помилка даних: %v\n", err)
+		fmt.Fprintln(stderr, err)
 		return exitData
 	}
+	series := d.Series
+	result := series.Analyze()
 
 	newseries, err := series.WithTemperature(1, 30)
 	if err != nil {
@@ -167,15 +306,26 @@ func runAnalyze(args []string, stdout, stderr io.Writer, src source) int {
 		return exitData
 	}
 
-	fmt.Fprintf(stdout, "Змінений спискок температур для міста %s:\n", newseries.City())
+	if err := export(o, d, result); err != nil {
+		fmt.Fprintln(stderr, err)
+		return exitData
+	}
+
+	fmt.Fprintf(stdout, "Змінений список температур для міста %s:\n", newseries.City())
 	for i, v := range newseries.Values() {
 		fmt.Fprintf(stdout, "  доба %3d: %s\n", i+1, fmt.Sprintf("%6.1f %s", v, analyzer.Unit))
 	}
 
-	useColor := !*noColor && os.Getenv("NO_COLOR") == "" && isTerminal(stdout)
-	if err := console.Render(stdout, series.Analyze(), useColor); err != nil {
+	useColor := !o.noColor && os.Getenv("NO_COLOR") == "" && isTerminal(stdout)
+	if err := console.Render(stdout, result, useColor); err != nil {
 		fmt.Fprintf(stderr, "помилка виведення: %v\n", err)
 		return exitData
+	}
+	if o.save != "" {
+		fmt.Fprintf(stdout, "\nJSON збережено: %s\n", o.save)
+	}
+	if o.report != "" {
+		fmt.Fprintf(stdout, "HTML-звіт збережено: %s\n", o.report)
 	}
 	return exitOK
 }
